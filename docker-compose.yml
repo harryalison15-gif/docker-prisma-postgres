@@ -1,0 +1,71 @@
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: nextjs_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: nextjs_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app_network
+
+  # Next.js Application
+  nextjs:
+    build: .
+    container_name: nextjs_app
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/nextjs_db
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      # Sync source code for live reload
+      - .:/app
+      # Prevent host from overwriting container's node_modules and generated files
+      - /app/node_modules
+      - /app/.next
+      - /app/app/generated
+    # Generate prisma client at runtime, push schema, then start dev
+    command: sh -c "npx prisma generate && npx prisma db push --accept-data-loss && npm run dev"
+    networks:
+      - app_network
+
+  # Prisma Studio - Database GUI
+  prisma-studio:
+    container_name: prisma_studio
+    image: node:20-alpine
+    working_dir: /app
+    volumes:
+      - .:/app
+      - /app/node_modules
+    ports:
+      - "5555:5555"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/nextjs_db
+    # Install deps if needed, then launch studio
+    command: sh -c "npm install --frozen-lockfile || npm install && npx prisma studio --port 5555 --browser none"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - app_network
+
+volumes:
+  postgres_data:
+
+networks:
+  app_network:
+    driver: bridge

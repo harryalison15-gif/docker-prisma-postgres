@@ -1,0 +1,9 @@
+node_modules
+npm-debug.log
+.git
+.gitignore
+.docker
+.env
+.DS_Store
+.next
+dist
